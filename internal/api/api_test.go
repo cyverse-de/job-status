@@ -52,6 +52,7 @@ func TestRoutes(t *testing.T) {
 		wantReconnects int
 		wantState      messaging.JobState
 		wantJobID      string
+		wantSender     string
 	}{
 		{
 			name:          "status update by path UUID",
@@ -61,6 +62,17 @@ func TestRoutes(t *testing.T) {
 			wantPublished: 1,
 			wantState:     messaging.RunningState,
 			wantJobID:     testUUID,
+			wantSender:    "condor-1",
+		},
+		{
+			name:          "suspension reported by an operator as Host",
+			path:          "/" + testUUID + "/status",
+			body:          `{"Host": "substrate-operator-0", "Message": "suspended", "State": "Suspended"}`,
+			wantStatus:    http.StatusOK,
+			wantPublished: 1,
+			wantState:     suspendedState,
+			wantJobID:     testUUID,
+			wantSender:    "substrate-operator-0",
 		},
 		{
 			name:          "batch status update with UUID in body",
@@ -143,6 +155,9 @@ func TestRoutes(t *testing.T) {
 				if msg.Job.InvocationID != tc.wantJobID {
 					t.Errorf("published invocation ID = %q, want %q", msg.Job.InvocationID, tc.wantJobID)
 				}
+				if tc.wantSender != "" && msg.Sender != tc.wantSender {
+					t.Errorf("published sender = %q, want %q", msg.Sender, tc.wantSender)
+				}
 			}
 		})
 	}
@@ -156,6 +171,7 @@ func TestGetState(t *testing.T) {
 	}{
 		{in: "submitted", want: messaging.SubmittedState},
 		{in: "Running", want: messaging.RunningState},
+		{in: "Suspended", want: suspendedState},
 		{in: "COMPLETED", want: messaging.SucceededState},
 		{in: "succeeded", want: messaging.SucceededState},
 		{in: "failed", want: messaging.FailedState},

@@ -25,11 +25,25 @@ var log = logrus.WithFields(logrus.Fields{
 })
 
 // MessagePost describes the structure of the job status update request body.
+// app-exposer's operators send the sender's name as Host rather than Hostname.
 type MessagePost struct {
 	Hostname string
+	Host     string
 	Message  string
 	State    string
 }
+
+// sender returns the name of the host that sent the update.
+func (m *MessagePost) sender() string {
+	if m.Hostname != "" {
+		return m.Hostname
+	}
+	return m.Host
+}
+
+// suspendedState is reported by interactive analyses that are suspended and
+// can be resumed. messaging v12.0.3 predates it.
+const suspendedState messaging.JobState = "Suspended"
 
 // MessagePostWithUUIDs describes the job status update sent from the batch
 // analysis execution system. It differentiates between the job UUID and the
@@ -48,6 +62,8 @@ func getState(state string) (messaging.JobState, error) {
 		return messaging.SubmittedState, nil
 	case "running":
 		return messaging.RunningState, nil
+	case "suspended":
+		return suspendedState, nil
 	case "completed", "succeeded":
 		return messaging.SucceededState, nil
 	case "failed":
@@ -157,7 +173,7 @@ func (a *API) postUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	msg, err := a.update(r.Context(), state, jobID, updateMessage.Hostname, updateMessage.Message)
+	msg, err := a.update(r.Context(), state, jobID, updateMessage.sender(), updateMessage.Message)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
